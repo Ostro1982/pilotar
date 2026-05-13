@@ -47,8 +47,8 @@ init_db()
 
 def _product():
     return {
-        "name": os.getenv("PRODUCT_NAME", "ListingPilot"),
-        "domain": os.getenv("PRODUCT_DOMAIN", "listingpilot.app"),
+        "name": os.getenv("PRODUCT_NAME", "PilotAR"),
+        "domain": os.getenv("PRODUCT_DOMAIN", "pilotar.app"),
     }
 
 
@@ -72,12 +72,12 @@ def _agency_for(agent: Agent | None):
 
 def _contact_url(branding, prop, listing_url=None):
     phone = (branding.get("phone") or "").replace("+", "").replace(" ", "").replace("-", "")
-    msg = f"Hi, I'm interested in the property at {prop['address']}, {prop['city']}"
+    msg = f"Hola, me interesa la propiedad en {prop['address']}, {prop['city']}"
     if listing_url:
         msg += f" — {listing_url}"
     if phone:
         return f"https://wa.me/{phone}?text={urllib.parse.quote(msg)}"
-    return f"mailto:{branding.get('email','')}?subject=Inquiry&body={urllib.parse.quote(msg)}"
+    return f"mailto:{branding.get('email','')}?subject=Consulta propiedad&body={urllib.parse.quote(msg)}"
 
 
 def _save_photo_from_payload(item, prefix):
@@ -127,6 +127,10 @@ def _build_listing(prop, photos, *, agent: Agent, publish=False):
         listing.hoa_fee = float(prop.get("hoa_fee") or 0)
         listing.features = prop.get("features", [])
         listing.photos = photos
+        if prop.get("ar_data"):
+            listing.ar_data = prop["ar_data"]
+        if prop.get("reference_code"):
+            listing.reference_code = prop["reference_code"]
 
         text = generate_listing_text(prop)
         listing.description = text["description"]
@@ -229,7 +233,7 @@ def login():
         if agent:
             login_session(agent)
             return redirect(request.args.get("next") or url_for("dashboard"))
-        flash("Invalid email or password.")
+        flash("Email o contraseña incorrectos.")
         return redirect(url_for("login"))
     return render_template("auth_login.html", product=_product())
 
@@ -274,7 +278,7 @@ def settings_page():
             if logo_file and logo_file.filename:
                 ext = Path(logo_file.filename).suffix.lower()
                 if ext not in {".png", ".jpg", ".jpeg"}:
-                    flash("Logo must be PNG or JPG.")
+                    flash("El logo debe ser PNG o JPG.")
                     return redirect(url_for("settings_page"))
                 logo_name = f"{ag.id}_logo{ext}"
                 logo_path = LOGOS / logo_name
@@ -282,7 +286,7 @@ def settings_page():
                 ag.logo_path = str(logo_path)
 
             s.commit()
-        flash("Settings saved.")
+        flash("Configuración guardada.")
         return redirect(url_for("settings_page"))
 
     logo_rel = ""
@@ -303,7 +307,7 @@ def bulk_import():
 
     f = request.files.get("file")
     if not f or not f.filename:
-        flash("Choose a CSV or Excel file.")
+        flash("Elegí un archivo CSV o Excel.")
         return redirect(url_for("bulk_import"))
 
     auto_publish = request.form.get("auto_publish") == "on"
@@ -311,7 +315,7 @@ def bulk_import():
     try:
         rows = parse_file(f.filename, f.stream)
     except Exception as e:
-        flash(f"Could not read file: {e}")
+        flash(f"No pude leer el archivo: {e}")
         return redirect(url_for("bulk_import"))
 
     results = []
@@ -440,7 +444,7 @@ def connections_callback():
             ag.connected_platforms = platforms
             ag.last_connection_check = _dt.utcnow()
             s.commit()
-    flash("Social accounts updated.")
+    flash("Redes sociales actualizadas.")
     return redirect(url_for("settings_page"))
 
 
@@ -467,7 +471,7 @@ def regen_api_key():
         ag = s.query(Agent).filter_by(id=agent.id).first()
         ag.api_key = make_api_key()
         s.commit()
-    flash("New API key generated. Old key disabled.")
+    flash("API key regenerada. La anterior dejó de funcionar.")
     return redirect(url_for("settings_page") + "#api")
 
 
@@ -482,32 +486,82 @@ def home():
     return redirect(url_for("login"))
 
 
+def _int_or(v, default=0):
+    try:
+        return int(v) if v not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _float_or(v, default=0.0):
+    try:
+        return float(v) if v not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _ar_data_from_form(f):
+    return {
+        "roofed_surface_m2": _int_or(f.get("roofed_surface_m2"), 0),
+        "semiroofed_surface_m2": _int_or(f.get("semiroofed_surface_m2"), 0),
+        "unroofed_surface_m2": _int_or(f.get("unroofed_surface_m2"), 0),
+        "total_surface_m2": _int_or(f.get("total_surface_m2"), 0),
+        "land_surface_m2": _int_or(f.get("land_surface_m2"), 0),
+        "land_measurement": "M2",
+        "front_measure_m": _float_or(f.get("front_measure_m"), 0),
+        "depth_measure_m": _float_or(f.get("depth_measure_m"), 0),
+        "room_amount": _int_or(f.get("room_amount"), 0),
+        "toilet_amount": _int_or(f.get("toilet_amount"), 0),
+        "suite_amount": _int_or(f.get("suite_amount"), 0),
+        "floors_amount": _int_or(f.get("floors_amount"), 0),
+        "expenses_amount": _int_or(f.get("expenses_amount"), 0),
+        "orientation": f.get("orientation", "---") or "---",
+        "disposition": f.get("disposition", "---") or "---",
+        "property_condition": f.get("property_condition", "---") or "---",
+        "situation": f.get("situation", "---") or "---",
+        "geo_lat": _float_or(f.get("geo_lat"), 0) or None,
+        "geo_long": _float_or(f.get("geo_long"), 0) or None,
+        "geo_type": "BY_HAND",
+        "province": f.get("state", ""),
+        "partido": f.get("partido", ""),
+        "barrio": f.get("city", ""),
+        "tags": {
+            "Adicionales": f.getlist("features"),
+            "Servicios": f.getlist("servicios"),
+        },
+    }
+
+
 @app.route("/generate", methods=["POST"])
 @require_login
 def generate():
     agent = current_agent()
     if agent.credits_remaining <= 0:
-        flash("No credits remaining. Upgrade your plan.")
+        flash("No te quedan créditos. Actualizá tu plan.")
         return redirect(url_for("dashboard"))
 
     features = request.form.getlist("features")
+    ar_data = _ar_data_from_form(request.form)
+
     prop = {
         "property_type": request.form["property_type"],
         "operation": request.form["operation"],
         "address": request.form["address"],
         "city": request.form["city"],
         "state": request.form["state"],
-        "zip_code": request.form["zip_code"],
-        "currency": "USD",
-        "price": int(request.form["price"]),
+        "zip_code": request.form.get("zip_code", ""),
+        "currency": request.form.get("currency", "USD"),
+        "price": _int_or(request.form["price"]),
         "bedrooms": request.form["bedrooms"],
         "bathrooms": request.form["bathrooms"],
-        "living_area_sqft": int(request.form["living_area_sqft"]),
-        "lot_size_sqft": int(request.form.get("lot_size_sqft") or 0) or None,
-        "garage_spaces": request.form.get("garage_spaces", "None"),
+        "living_area_sqft": _int_or(request.form.get("total_surface_m2")),
+        "lot_size_sqft": _int_or(request.form.get("land_surface_m2")) or None,
+        "garage_spaces": request.form.get("garage_spaces", "0"),
         "year_built": request.form.get("year_built", "-"),
-        "hoa_fee": float(request.form.get("hoa_fee") or 0),
+        "hoa_fee": _float_or(request.form.get("expenses_amount")),
         "features": features,
+        "reference_code": request.form.get("reference_code", ""),
+        "ar_data": ar_data,
     }
 
     photos = []
@@ -519,7 +573,7 @@ def generate():
             photos.append(str(p))
 
     if not photos:
-        flash("Upload at least one photo.")
+        flash("Subí al menos una foto.")
         return redirect(url_for("home"))
 
     publish = request.form.get("publish") == "on"
@@ -574,7 +628,7 @@ def edit_listing(slug):
                 new_existing.append(str(p))
 
         if not new_existing:
-            flash("Cannot remove all photos. Keep at least one.")
+            flash("No podés borrar todas las fotos. Dejá al menos una.")
             return redirect(url_for("edit_listing", slug=slug))
 
         listing.photos = new_existing
@@ -837,6 +891,219 @@ def admin_publish(listing_id):
         listing.is_published = bool(res.get("ok"))
         s.commit()
         return jsonify(res)
+
+
+# ============================================================
+# FEED (Tokko-compatible) — for Zonaprop / Argenprop / MELI / etc pulls
+# ============================================================
+
+# Property type/operation translation (US property_type → AR Tokko operation_category)
+_AR_CATEGORY_MAP = {
+    "house": "Casa", "casa": "Casa",
+    "apartment": "Departamento", "depto": "Departamento", "departamento": "Departamento",
+    "condo": "Departamento",
+    "ph": "PH",
+    "townhouse": "Casa",
+    "land": "Terreno", "lote": "Terreno", "terreno": "Terreno",
+    "commercial": "Local", "local": "Local",
+    "office": "Oficina", "oficina": "Oficina",
+    "garage": "Cochera", "cochera": "Cochera",
+    "warehouse": "Galpón", "galpon": "Galpón", "galpón": "Galpón",
+    "farm": "Chacra", "chacra": "Chacra", "campo": "Campo",
+    "quinta": "Quinta",
+}
+_AR_OPERATION_MAP = {
+    "sale": "Venta", "venta": "Venta",
+    "rent": "Alquiler", "alquiler": "Alquiler",
+    "temporary": "Alquiler Temporario", "temporary_rent": "Alquiler Temporario", "alquiler_temporario": "Alquiler Temporario",
+}
+
+
+def _to_tokko_dict(listing: Listing, agent: Agent) -> dict:
+    """Map a Listing row to Tokko-compatible freeportals JSON object."""
+    ar = listing.ar_data or {}
+    branding = agent.public_branding() if agent else {}
+
+    category = _AR_CATEGORY_MAP.get((listing.property_type or "").lower(), listing.property_type or "")
+    op = _AR_OPERATION_MAP.get((listing.operation or "").lower(), listing.operation or "")
+
+    photos_abs = []
+    for p in listing.photos:
+        if p.startswith("http"):
+            url = p
+        else:
+            rel = os.path.relpath(p, BASE / "static").replace("\\", "/")
+            url = f"{_public_base()}/static/{rel}"
+        photos_abs.append({"description": None, "image": url, "original": url})
+
+    # parse numerics defensively
+    def _num(v, default=0):
+        try:
+            return type(default)(v)
+        except (TypeError, ValueError):
+            return default
+
+    age_years = ar.get("age_years")
+    if age_years is None and listing.year_built and listing.year_built not in {"-", ""}:
+        try:
+            age_years = max(0, datetime.utcnow().year - int(listing.year_built))
+        except ValueError:
+            age_years = 0
+
+    full_location = ar.get("operation_full_location") or " | ".join(
+        x for x in ["Argentina", ar.get("province") or listing.state, ar.get("partido"), ar.get("barrio") or listing.city] if x
+    )
+
+    seller = {
+        "company_name": branding.get("agency", ""),
+        "branch_name": branding.get("agency", ""),
+        "branch_logo": branding.get("logo_path", ""),
+        "company_logo": branding.get("logo_path", ""),
+        "email": branding.get("email", ""),
+        "phone": branding.get("phone", ""),
+        "phone_country_code": "54",
+        "phone_area_code": "",
+        "phone_extension": "",
+        "alternative_phone": "",
+        "alternative_phone_country_code": "",
+        "alternative_phone_area_code": "",
+        "alternative_phone_extension": "",
+        "address": "",
+        "contact_time": "",
+        "full_location": full_location,
+        "location": ar.get("barrio") or listing.city or "",
+        "geo_lat": str(ar.get("geo_lat") or ""),
+        "geo_long": str(ar.get("geo_long") or ""),
+        "branch_id": agent.id if agent else "",
+        "company_id": agent.id if agent else "",
+    }
+
+    return {
+        "reference_code": listing.reference_code or listing.id,
+        "tokko_id": listing.id,
+        "title": listing.headline or "",
+        "description": listing.description or "",
+        "operation_type": op or "Venta",
+        "operation_type_id": 1 if op == "Venta" else 2,
+        "operation_category": category or "Casa",
+        "operation_category_id": ar.get("operation_category_id", ""),
+        "operation_amount": _num(listing.price, 0),
+        "operation_currency": listing.currency or "USD",
+        "operation_currency_description": listing.currency or "USD",
+        "operation_full_location": full_location,
+        "operation_location": ar.get("barrio") or listing.city or "",
+        "operation_location_id": ar.get("operation_location_id", 0),
+        "address": listing.address or "",
+        "zipcode": listing.zip_code or None,
+        "zonification": ar.get("zonification", ""),
+        "geo_lat": str(ar.get("geo_lat") or ""),
+        "geo_long": str(ar.get("geo_long") or ""),
+        "geo_type": ar.get("geo_type", "BY_HAND"),
+        "roofed_surface": str(ar.get("roofed_surface_m2") or listing.living_area_sqft or 0),
+        "semiroofed_surface": str(ar.get("semiroofed_surface_m2") or 0),
+        "unroofed_surface": str(ar.get("unroofed_surface_m2") or 0),
+        "total_surface": str(ar.get("total_surface_m2") or listing.living_area_sqft or 0),
+        "land": str(ar.get("land_surface_m2") or listing.lot_size_sqft or 0),
+        "land_measurement": ar.get("land_measurement", "M2"),
+        "front_measure": str(ar.get("front_measure_m") or 0),
+        "depth_measure": str(ar.get("depth_measure_m") or 0),
+        "room_amount": _num(ar.get("room_amount") or listing.bedrooms or 0, 0),
+        "bathroom_amount": _num(listing.bathrooms or 0, 0),
+        "toilet_amount": _num(ar.get("toilet_amount") or 0, 0),
+        "suite_amount": _num(ar.get("suite_amount") or 0, 0),
+        "parking_lot_amount": _num(listing.garage_spaces or 0, 0),
+        "floors_amount": _num(ar.get("floors_amount") or 0, 0),
+        "age": _num(age_years or 0, 0),
+        "expenses": _num(ar.get("expenses_amount") or listing.hoa_fee or 0, 0),
+        "orientation": ar.get("orientation", "---"),
+        "disposition": ar.get("disposition", "---"),
+        "property_condition": ar.get("property_condition", "---"),
+        "situation": ar.get("situation", "---"),
+        "extra_attributes": ar.get("extra_attributes", []),
+        "tags": ar.get("tags", {"Adicionales": [], "Servicios": []}),
+        "photos": photos_abs,
+        "videos": ar.get("videos", []),
+        "public_url": f"{_public_base()}/l/{listing.slug}",
+        "publication_id": ar.get("publication_id", ""),
+        "publication_level": ar.get("publication_level"),
+        "development_id": ar.get("development_id"),
+        "is_development": bool(ar.get("is_development", False)),
+        "last_modification": (listing.created_at or datetime.utcnow()).strftime("%Y-%m-%dT%H:%M:%S"),
+        "seller": seller,
+        "resource_uri": "",
+    }
+
+
+@app.route("/feed/<agent_id>/freeportals/", methods=["GET"])
+@app.route("/feed/<agent_id>/freeportals", methods=["GET"])
+def feed_freeportals(agent_id):
+    api_key = request.args.get("api_key", "")
+    fmt = request.args.get("format", "json").lower()
+    try:
+        limit = max(1, min(int(request.args.get("limit", 20)), 200))
+        offset = max(0, int(request.args.get("offset", 0)))
+    except ValueError:
+        return jsonify({"error": "invalid limit/offset"}), 400
+
+    with Session() as s:
+        agent = s.query(Agent).filter_by(id=agent_id).first()
+        if not agent:
+            return jsonify({"error": "agent not found"}), 404
+        if not agent.api_key or api_key != agent.api_key:
+            return jsonify({"error": "unauthorized"}), 401
+
+        q = s.query(Listing).filter_by(agent_id=agent.id).order_by(Listing.created_at.desc())
+        total = q.count()
+        rows = q.offset(offset).limit(limit).all()
+        objects = [_to_tokko_dict(l, agent) for l in rows]
+
+    next_url = None
+    prev_url = None
+    if offset + limit < total:
+        next_url = f"?lang=es-AR&api_key={api_key}&limit={limit}&offset={offset+limit}&format={fmt}"
+    if offset > 0:
+        prev_url = f"?lang=es-AR&api_key={api_key}&limit={limit}&offset={max(0, offset-limit)}&format={fmt}"
+
+    payload = {
+        "meta": {"limit": limit, "next": next_url, "offset": offset, "previous": prev_url, "total_count": total},
+        "objects": objects,
+    }
+    if fmt == "xml":
+        return Response(_dict_to_simple_xml(payload), mimetype="application/xml; charset=utf-8")
+    return jsonify(payload)
+
+
+def _dict_to_simple_xml(payload: dict) -> str:
+    """Minimal dict→XML for portals that prefer XML. Wraps Tokko-shaped JSON."""
+    from xml.sax.saxutils import escape
+
+    def _xml_val(v):
+        if v is None:
+            return ""
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, (int, float)):
+            return str(v)
+        if isinstance(v, (list, dict)):
+            return _xml_obj(v)
+        return escape(str(v))
+
+    def _xml_obj(obj):
+        if isinstance(obj, list):
+            return "".join(f"<item>{_xml_obj(i) if isinstance(i,(dict,list)) else _xml_val(i)}</item>" for i in obj)
+        if isinstance(obj, dict):
+            parts = []
+            for k, v in obj.items():
+                tag = str(k)
+                if isinstance(v, (dict, list)):
+                    parts.append(f"<{tag}>{_xml_obj(v)}</{tag}>")
+                else:
+                    parts.append(f"<{tag}>{_xml_val(v)}</{tag}>")
+            return "".join(parts)
+        return _xml_val(obj)
+
+    body = _xml_obj(payload)
+    return f'<?xml version="1.0" encoding="UTF-8"?><response>{body}</response>'
 
 
 # ============================================================

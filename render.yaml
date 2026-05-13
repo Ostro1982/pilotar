@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: listingpilot
+    name: pilotar
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -19,18 +19,18 @@ services:
       - key: UPLOAD_POST_USER
         value: Demo
       - key: SOCIAL_PLATFORMS
-        value: facebook,linkedin,x
+        value: instagram,facebook,tiktok,linkedin
       - key: PUBLIC_BASE_URL
         sync: false
       - key: AGENCY_NAME
-        value: Ostrovich Enterprises
+        value: PilotAR Demo
       - key: AGENT_NAME
-        value: Diego Ostrovich
+        value: Diego
       - key: AGENT_PHONE
         value: ""
       - key: AGENT_EMAIL
-        value: diego@listingpilot.app
+        value: diego@pilotar.app
       - key: PRODUCT_NAME
-        value: ListingPilot
+        value: PilotAR
       - key: PRODUCT_DOMAIN
-        value: listingpilot.app
+        value: pilotar.app

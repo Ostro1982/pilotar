@@ -99,7 +99,18 @@ class Listing(Base):
     publish_results_json = Column(Text)
     is_published = Column(Boolean, default=False)
 
+    ar_data_json = Column(Text, default="{}")
+    reference_code = Column(String, default="", index=True)
+
     agent = relationship("Agent", back_populates="listings")
+
+    @property
+    def ar_data(self):
+        return json.loads(self.ar_data_json or "{}")
+
+    @ar_data.setter
+    def ar_data(self, v):
+        self.ar_data_json = json.dumps(v, ensure_ascii=False)
 
     @property
     def features(self):

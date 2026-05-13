@@ -1,83 +1,65 @@
-# Inmo CABA — Generador de contenido
+# PilotAR — Publicación AI para inmobiliarias Argentina
 
-Sistema local que toma datos de propiedad CABA y genera:
-- Ficha técnica PDF profesional
-- Imagen cuadrada IG con QR a WhatsApp
-- Caption + descripción AI
-- Publicación directa a IG via Upload Post
+SaaS multi-tenant para inmobiliarias AR. Cargás propiedad una vez y obtenés:
+- Descripción IA en español rioplatense (anti-Fair Housing innecesario, voseo)
+- Placa Instagram 1080×1080 con tu logo + QR a WhatsApp
+- PDF flyer A4
+- Landing pública con schema.org + OG tags
+- **Feed Tokko-compatible** para portales (Zonaprop / Argenprop / MELI Inmuebles)
+- Auto-publicación IG / Facebook / TikTok / LinkedIn via Upload Post
 
-Stack: Flask + OpenAI + Pillow + ReportLab + qrcode + Upload Post API.
+## Stack
+Flask + SQLAlchemy + SQLite multi-tenant · Gemini 2.5 Flash (free) · ReportLab · Pillow · qrcode · Upload Post · openpyxl.
 
-## Setup
+## Setup local
 
 ```bash
-cd D:\temp\inmo_caba
+cd D:\temp\pilotar
 pip install -r requirements.txt
 cp .env.example .env
-```
-
-Editar `.env`:
-
-```
-OPENAI_API_KEY=sk-...                    # https://platform.openai.com (cargar mín $5)
-UPLOAD_POST_API_KEY=                      # https://upload-post.com (gratis)
-UPLOAD_POST_USER=                         # nombre usuario que conectaste a IG
-AGENCY_NAME=Tu Inmobiliaria
-AGENT_NAME=Diego
-AGENT_PHONE=+5491100000000
-AGENT_EMAIL=diego@example.com
-```
-
-## Correr
-
-```bash
+# Editar .env: GEMINI_API_KEY mínimo
 python app.py
 ```
 
 Abrir http://localhost:5006
 
-## Flujo
+## Feed para portales
 
-1. Llenar form (tipo, barrio, precio, ambientes, fotos)
-2. Submit → Genera PDF + IG image (~10-20s con OpenAI)
-3. Pantalla resultado: descargar PDF, ver IG image, copiar caption
-4. Botón "Publicar a Instagram" → publica via Upload Post
-
-## Costos
-
-- OpenAI gpt-4o-mini: ~$0.001 por propiedad (descripción + caption)
-- Upload Post: plan free incluye 25 publicaciones/mes
-- Resto: $0 (corre local)
-
-## Estructura
+Cada agente tiene un endpoint propio Tokko-compatible:
 
 ```
-app.py                  # Flask routes
-generators/
-  openai_text.py        # GPT-4o-mini → JSON {descripcion, caption, headline}
-  pdf_gen.py            # ReportLab ficha técnica A4
-  ig_image.py           # Pillow 1080x1080 con QR + gradient overlay
-  upload_post.py        # POST /api/upload_photos a Upload Post
-templates/
-  form.html             # Formulario carga datos + fotos
-  result.html           # Preview + botones descarga/publish
-static/
-  uploads/              # Fotos subidas
-  output/<job_id>/      # PDF + IG image generados
+GET /feed/<agent_id>/freeportals/?api_key=<api_key>&format=json&limit=20&offset=0
 ```
 
-## Próximos pasos (v2)
+Formato `xml` también disponible. Estructura mirror exacta de Tokko Broker (operation_type, operation_category, operation_amount, roofed_surface, room_amount, photos[], seller{}, etc).
 
-- [ ] Carrusel IG (5-8 imágenes)
-- [ ] Story IG vertical
-- [ ] Email HTML para clientes
-- [ ] Reel video con Remotion (requiere Node)
-- [ ] Logo personalizable agencia
-- [ ] Subir Argenprop/Zonaprop via API si existe
+El cliente configura esta URL en su panel Zonaprop / Argenprop. El portal pulla periódicamente.
 
-## Pitch B2B (oferta inmobiliarias)
+## Modelo de datos AR
 
-- Setup inicial: $X (instalación + branding agencia)
-- Mensual: $Y (mantenimiento + fixes + nuevas features)
-- O: pago único + soporte por hora
-- Ahorra ~3-5 hs por propiedad publicada
+`Listing.ar_data` JSON guarda los campos AR-específicos:
+- `roofed_surface_m2`, `semiroofed_surface_m2`, `unroofed_surface_m2`, `total_surface_m2`, `land_surface_m2`
+- `room_amount` (ambientes), `toilet_amount`, `suite_amount`, `floors_amount`
+- `expenses_amount`, `age_years`
+- `orientation`, `disposition`, `property_condition`, `situation`
+- `geo_lat`, `geo_long`, `province`, `partido`, `barrio`
+- `tags`: `{Adicionales: [...], Servicios: [...]}`
+
+`Listing.reference_code` para tracking inmobiliaria.
+
+## Pricing target (a definir post-validación)
+
+- **Esencial** $19.000 ARS/mes: 2 users, 50 publicaciones, MELI + IG
+- **Pro** $39.000 ARS/mes: 4 users, 200 publicaciones, + Argenprop feed + WhatsApp
+- **Agency** $69.000 ARS/mes: ilimitado, + Zonaprop feed + IA, multi-sucursal
+
+## Roadmap
+- [x] Schema AR + Feed Tokko-compatible
+- [x] AI prompt voseo rioplatense
+- [x] Form ES + AR fields
+- [ ] Argenprop API push directa
+- [ ] MercadoLibre Inmuebles OAuth + POST /items
+- [ ] WhatsApp Business Cloud API
+- [ ] Mercado Pago suscripciones
+- [ ] Postgres en Render Starter
+- [ ] Dominio pilotar.app

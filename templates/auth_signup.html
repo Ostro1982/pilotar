@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="es-AR">
 <head>
 <meta charset="utf-8">
-<title>{{ product.name }} — Sign up</title>
+<title>{{ product.name }} — Registro</title>
 <style>
 :root { --bg:#0a0e1a; --card:#141a2c; --acc:#079992; --txt:#e8eaf2; --mut:#8892a8; --b:#2a3147; }
 * { box-sizing: border-box; }
@@ -23,30 +23,30 @@ button { width: 100%; background: var(--acc); color: white; border: 0; padding: 
 <body>
 <div class="box">
   <div class="brand">{{ product.name }}</div>
-  <h1>Create your account</h1>
+  <h1>Crear cuenta</h1>
 
   {% with msgs = get_flashed_messages() %}
     {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
   {% endwith %}
 
   <form method="post">
-    <label>Full name</label>
-    <input name="full_name" placeholder="Jane Smith" required>
+    <label>Nombre completo</label>
+    <input name="full_name" placeholder="Juan Pérez" required>
 
-    <label>Brokerage</label>
-    <input name="brokerage" placeholder="ABC Realty" required>
+    <label>Inmobiliaria</label>
+    <input name="brokerage" placeholder="Inmobiliaria Pérez" required>
 
     <label>Email</label>
-    <input name="email" type="email" placeholder="agent@brokerage.com" required>
+    <input name="email" type="email" placeholder="agente@inmobiliaria.com.ar" required>
 
-    <label>Password</label>
+    <label>Contraseña</label>
     <input name="password" type="password" minlength="8" required>
-    <div class="note">Minimum 8 characters.</div>
+    <div class="note">Mínimo 8 caracteres.</div>
 
-    <button type="submit">Sign up — 1 free listing</button>
+    <button type="submit">Crear cuenta — 1 publicación gratis</button>
   </form>
 
-  <div class="alt">Already have an account? <a href="/login">Log in</a></div>
+  <div class="alt">¿Ya tenés cuenta? <a href="/login">Ingresá</a></div>
 </div>
 </body>
 </html>
